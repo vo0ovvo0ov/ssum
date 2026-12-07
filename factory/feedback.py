@@ -5,13 +5,13 @@
 2. Store them in feedback/all.json (deduplicated).
 3. Score clusters (written by the agent in feedback/clusters.json) and print what to patch.
 
-Weighting: a feedback counts more when its site was young when it arrived, so a new site is
-fixed on a single report, and an older site only on feedback many people share.
-  site age at feedback <= 30 days -> weight 3.0
-  site age at feedback <= 90 days -> weight 1.5
-  otherwise                       -> weight 1.0
+Weighting is by how many feedbacks the site had already received (not by calendar age: a new
+site gets almost no visitors for its first months, so an age window would expire unused).
+  the site's feedback #1-#10  -> weight 3.0 (one report is enough)
+  the site's feedback #11-#50 -> weight 1.5 (two people must agree)
+  after that                  -> weight 1.0 (three or more)
 A cluster is patched when its weighted score reaches the site's threshold:
-  3.0, and for sites older than 180 days max(3, 2% of that site's feedback in the last 90 days).
+  3.0, and once a site has 100+ feedbacks, max(3, 2% of its feedback in the last 90 days).
 "틀린 정보" (wrong facts) is checked against the source every time, whatever the score.
 
 Usage: python3 factory/feedback.py
@@ -82,14 +82,28 @@ def ingest():
     return allfb
 
 
+_RANK = {}
+
+
+def _ranks():
+    if not _RANK:
+        allfb = [f for f in load(ALL, []) if f["type"] != "도움됐어요"]
+        allfb.sort(key=lambda f: (f["date"], f["fid"]))
+        seen = {}
+        for f in allfb:
+            seen[f["site"]] = seen.get(f["site"], 0) + 1
+            _RANK[f["fid"]] = seen[f["site"]]
+    return _RANK
+
+
 def weight(f):
-    age = (dt.date.fromisoformat(f["date"]) - launched[f["site"]]).days
-    return 3.0 if age <= 30 else 1.5 if age <= 90 else 1.0
+    n = _ranks().get(f["fid"], 999)
+    return 3.0 if n <= 10 else 1.5 if n <= 50 else 1.0
 
 
 def threshold(site):
-    age = (today - launched[site]).days
-    if age <= 180:
+    total = sum(1 for f in load(ALL, []) if f["site"] == site and f["type"] != "도움됐어요")
+    if total < 100:
         return 3.0
     recent = [f for f in load(ALL, []) if f["site"] == site
               and (today - dt.date.fromisoformat(f["date"])).days <= 90 and f["type"] != "도움됐어요"]
