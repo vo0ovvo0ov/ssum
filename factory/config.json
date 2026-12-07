@@ -5,5 +5,13 @@
   "max_new_items_per_site_per_run": 5,
   "max_active_sites": 6,
   "min_days_before_kill": 90,
-  "new_site_interval_days": 7
+  "new_site_interval_days": 7,
+  "feedback_form_action": "",
+  "feedback_entries": {
+    "site": "",
+    "page": "",
+    "type": "",
+    "text": ""
+  },
+  "feedback_csv_url": ""
 }

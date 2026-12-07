@@ -80,6 +80,40 @@ def footer(site, others, depth):
 <p>마지막 업데이트 {TODAY}</p></div></footer></body></html>"""
 
 
+FB_CSS = """
+.fb{background:#fff;border:1px solid #e6e8ee;border-radius:12px;padding:16px 18px;margin:26px 0}
+.fb h2{margin:0 0 8px;font-size:17px}.fb .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.fb button{font:inherit;border:1px solid #d5d9e2;background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}
+.fb button.on{background:#1f5eff;color:#fff;border-color:#1f5eff}
+.fb textarea{width:100%;min-height:84px;font:inherit;border:1px solid #d5d9e2;border-radius:8px;padding:8px;margin-top:6px}
+.fb .send{background:#1d2330;color:#fff;border-color:#1d2330;margin-top:8px}.fb .note{color:#7c8290;font-size:13px}
+"""
+
+FB_TYPES = ["도움됐어요", "틀린 정보가 있어요", "이해하기 어려워요", "원하는 정보가 없어요", "사용이 불편해요", "기타"]
+
+
+def feedback_box(site_id, page_path):
+    """Feedback widget posting to a Google Form. Rendered only when the form is configured."""
+    action = cfg.get("feedback_form_action")
+    ent = cfg.get("feedback_entries", {})
+    if not action or not all(ent.get(k) for k in ("site", "page", "type", "text")):
+        return ""
+    btns = "".join(f'<button type="button" data-t="{e(t)}">{e(t)}</button>' for t in FB_TYPES)
+    return f"""<style>{FB_CSS}</style><section class="fb" id="feedback"><h2>이 페이지 어떠셨나요?</h2>
+<div class="row">{btns}</div>
+<textarea id="fbtext" maxlength="1000" placeholder="고쳤으면 하는 점, 더 알고 싶은 내용을 적어 주세요. 개인정보(이름, 연락처)는 적지 마세요."></textarea>
+<button type="button" class="send" id="fbsend">보내기</button> <span class="note" id="fbmsg">보내주신 의견으로 페이지를 고칩니다.</span></section>
+<script>(function(){{var t="",b=document.querySelectorAll('.fb .row button');
+b.forEach(function(x){{x.onclick=function(){{b.forEach(function(y){{y.classList.remove('on')}});x.classList.add('on');t=x.dataset.t;
+if(t==="도움됐어요"){{send()}}}}}});
+function send(){{var txt=document.getElementById('fbtext').value.trim();if(!t&&!txt){{return}}
+var f=new URLSearchParams();f.append({json.dumps(ent["site"])},{json.dumps(site_id)});f.append({json.dumps(ent["page"])},{json.dumps(page_path)});
+f.append({json.dumps(ent["type"])},t||"기타");f.append({json.dumps(ent["text"])},txt);
+fetch({json.dumps(action)},{{method:"POST",mode:"no-cors",body:f}}).catch(function(){{}}).finally(function(){{
+document.getElementById('fbmsg').textContent="고맙습니다. 의견이 전달됐어요.";document.getElementById('fbtext').value="";}});}}
+document.getElementById('fbsend').onclick=send;}})();</script>"""
+
+
 def dday(date_str):
     try:
         d = (dt.date.fromisoformat(date_str) - dt.date.today()).days
@@ -132,6 +166,7 @@ def render_item(site, it, items, others):
 {body}
 {faq_html}
 <p class="meta">출처: <a href="{e(it['source_url'])}" rel="nofollow noopener" target="_blank">{e(it.get('org', ''))} 보도자료 원문</a></p>
+{feedback_box(site["id"], "/" + site["id"] + "/" + it["slug"] + "/")}
 <h2>함께 보면 좋은 글</h2><ul>{rel_html}</ul>
 <div class="chips">{''.join(f'<a href="../tag/{e(t)}/">#{e(t)}</a>' for t in it.get('tags', []) if tagcount.get(t, 0) >= 2)}</div>
 </div></main>"""
@@ -167,6 +202,7 @@ def render_index(site, items, others):
         out += "<h2>마감 임박</h2><div class=\"list\">" + "".join(r.replace("{p}", "") for r in list_html(upcoming[:5])) + "</div>"
     out += ad_slot()
     out += "<h2>최신 글</h2><div class=\"list\">" + "".join(r.replace("{p}", "") for r in list_html(items)) + "</div>"
+    out += feedback_box(site["id"], "/" + site["id"] + "/")
     out += "</div></main>" + footer(site, others, 0)
     return out
 
