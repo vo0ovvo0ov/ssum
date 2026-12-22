@@ -16,15 +16,16 @@ today = dt.date.today()
 
 
 def views_last(site_id, days):
+    """Views in the newest record that covers at least `days` days (metrics.py records 28-day
+    windows, so summing daily records would count the same visit many times)."""
     if not HIST.exists():
         return None
     hist = json.loads(HIST.read_text())
-    total, seen = 0, False
-    for d, rec in hist.items():
-        if (today - dt.date.fromisoformat(d)).days < days:
-            total += rec["sites"].get(site_id, 0)
-            seen = True
-    return total if seen else None
+    for d in sorted(hist, reverse=True):
+        rec = hist[d]
+        if (today - dt.date.fromisoformat(d)).days <= 3 and rec.get("window_days", 0) >= days:
+            return rec["sites"].get(site_id, 0)
+    return None
 
 
 def main():
