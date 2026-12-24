@@ -5,6 +5,7 @@ Bodies are fetched lazily with fetch_body(item).
 License note: korea.kr / mohw.go.kr texts are KOGL type 2 (attribution, NO commercial use).
 Raw text is only used as input for summarising. It must never be published as is.
 """
+import datetime as dt
 import html
 import re
 import time
@@ -37,25 +38,40 @@ def _text(fragment):
     return re.sub(r"\n\s*\n+", "\n", t).strip()
 
 
-def korea_press(pages=5):
+def korea_press(pages=5, since=None, max_pages=30):
+    """Press release list, newest first. With `since` (YYYY-MM-DD), keep paging until the list
+    reaches releases older than that date (catch-up after missed runs), up to max_pages."""
     items = []
-    for p in range(1, pages + 1):
-        page = _get(f"https://www.korea.kr/briefing/pressReleaseList.do?pageIndex={p}")
+    last = pages if not since else max_pages
+    for p in range(1, last + 1):
+        url = f"https://www.korea.kr/briefing/pressReleaseList.do?pageIndex={p}"
+        if since:
+            url += f"&startDate={since}&endDate={dt.date.today().isoformat()}"
+        page = _get(url)
+        found = 0
+        oldest = None
         for m in re.finditer(r'<a href="([^"]*pressReleaseView\.do\?newsId=(\d+)[^"]*)"[^>]*>(.*?)</a>', page, re.S):
             nid = m.group(2)
             block = _text(m.group(3))
             title = block.split("\n")[0].strip()
+            d = re.search(r"(\d{4})\.(\d{2})\.(\d{2})", block[-40:])
+            date = f"{d.group(1)}-{d.group(2)}-{d.group(3)}" if d else ""
+            if date:
+                oldest = date if not oldest or date < oldest else oldest
+            found += 1
             items.append({
                 "id": f"kr{nid}",
                 "title": title,
                 "org": "",
-                "date": "",
+                "date": date,
                 "url": f"https://www.korea.kr/briefing/pressReleaseView.do?newsId={nid}",
                 "teaser": block[:1500],
             })
+        if not found or (since and oldest and oldest < since):
+            break
     seen, out = set(), []
     for it in items:
-        if it["id"] not in seen:
+        if it["id"] not in seen and (not since or not it["date"] or it["date"] >= since):
             seen.add(it["id"])
             out.append(it)
     return out
