@@ -13,5 +13,9 @@
     "type": "",
     "text": ""
   },
-  "feedback_csv_url": ""
+  "feedback_csv_url": "",
+  "search_verification": {
+    "google": "",
+    "naver": ""
+  }
 }

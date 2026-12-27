@@ -18,6 +18,39 @@ APP_LINK = '<a href="../index.html">씀씀 가계부</a>'
 
 e = html.escape
 
+
+def verify_meta():
+    """Ownership tags for Google Search Console and Naver Search Advisor (config search_verification)."""
+    v = cfg.get("search_verification", {})
+    tags = []
+    if v.get("google"):
+        tags.append(f'<meta name="google-site-verification" content="{e(v["google"])}">')
+    if v.get("naver"):
+        tags.append(f'<meta name="naver-site-verification" content="{e(v["naver"])}">')
+    return "".join(tags)
+
+
+VERIFY_START, VERIFY_END = "<!-- search-verification -->", "<!-- /search-verification -->"
+
+
+def stamp_root_verification():
+    """The consoles check the property's home page (/ssum/index.html, written by hand), so keep the
+    tags there too, between markers, without touching the rest of that page."""
+    root = REPO / "index.html"
+    if not root.exists():
+        return
+    page = root.read_text()
+    block = f"{VERIFY_START}{verify_meta()}{VERIFY_END}"
+    if VERIFY_START in page and VERIFY_END in page:
+        new = page[:page.index(VERIFY_START)] + block + page[page.index(VERIFY_END) + len(VERIFY_END):]
+    elif verify_meta():
+        new = page.replace("</head>", f"{block}\n</head>", 1)
+    else:
+        return
+    if new != page:
+        root.write_text(new)
+        print("index.html: search verification tags updated")
+
 CSS = """
 *{box-sizing:border-box}body{margin:0;font:16px/1.75 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#1d2330;background:#f6f7f9}
 a{color:#1f5eff;text-decoration:none}a:hover{text-decoration:underline}
@@ -53,7 +86,7 @@ def head(title, desc, url, jsonld=None):
 <title>{e(title)}</title><meta name="description" content="{e(desc)}">
 <link rel="canonical" href="{e(url)}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}">
 <meta property="og:type" content="article"><meta property="og:url" content="{e(url)}">
-<style>{CSS}</style>{ga}{ads}{ld}</head><body>"""
+<style>{CSS}</style>{verify_meta()}{ga}{ads}{ld}</head><body>"""
 
 
 def ad_slot():
@@ -230,13 +263,13 @@ def main():
             shutil.rmtree(out)
         out.mkdir()
         (out / "index.html").write_text(render_index(site, items, others))
-        urls.append(f"{BASE}/{site['id']}/")
+        urls.append((f"{BASE}/{site['id']}/", TODAY))
         tagmap = {}
         for it in items:
             d = out / it["slug"]
             d.mkdir(parents=True, exist_ok=True)
             (d / "index.html").write_text(render_item(site, it, items, others))
-            urls.append(f"{BASE}/{site['id']}/{it['slug']}/")
+            urls.append((f"{BASE}/{site['id']}/{it['slug']}/", str(it.get("updated") or it["date"])[:10]))
             for t in it.get("tags", []):
                 tagmap.setdefault(t, []).append(it)
         for t, its in tagmap.items():
@@ -245,13 +278,15 @@ def main():
             d = out / "tag" / t
             d.mkdir(parents=True, exist_ok=True)
             (d / "index.html").write_text(render_tag(site, t, its, others))
-            urls.append(f"{BASE}/{site['id']}/tag/{t}/")
+            urls.append((f"{BASE}/{site['id']}/tag/{t}/", TODAY))
         print(f"[{site['id']}] {len(items)} items rendered")
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-    sm += [f"<url><loc>{html.escape(u)}</loc><lastmod>{TODAY}</lastmod></url>" for u in urls]
+    # item pages carry their own date, so search engines can tell new pages from unchanged ones
+    sm += [f"<url><loc>{html.escape(u)}</loc><lastmod>{m}</lastmod></url>" for u, m in urls]
     sm.append("</urlset>")
     (REPO / "sitemap.xml").write_text("\n".join(sm))
     print(f"sitemap.xml: {len(urls)} urls")
+    stamp_root_verification()
 
 
 if __name__ == "__main__":
