@@ -7,6 +7,7 @@ import html
 import json
 import pathlib
 import shutil
+import urllib.parse
 
 ROOT = pathlib.Path(__file__).parent
 REPO = ROOT.parent
@@ -282,7 +283,9 @@ def main():
         print(f"[{site['id']}] {len(items)} items rendered")
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     # item pages carry their own date, so search engines can tell new pages from unchanged ones
-    sm += [f"<url><loc>{html.escape(u)}</loc><lastmod>{m}</lastmod></url>" for u, m in urls]
+    # sitemap addresses must be plain ASCII: percent-encode Korean tag names and spaces
+    sm += [f"<url><loc>{html.escape(urllib.parse.quote(u, safe=':/'))}</loc><lastmod>{m}</lastmod></url>"
+           for u, m in urls]
     sm.append("</urlset>")
     (REPO / "sitemap.xml").write_text("\n".join(sm))
     print(f"sitemap.xml: {len(urls)} urls")
